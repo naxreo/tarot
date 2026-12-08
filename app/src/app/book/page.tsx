@@ -1,96 +1,120 @@
 'use client'
 
-// 운명의 책 화면. 질문을 떠올리고 → 책 가장자리를 쓸어 넘기다 멈춘 페이지를 → 펼쳐 그림과 문구를 받는다
+// 운명의 책 화면. 질문을 떠올리고 → 마법서 표지를 열고 → 부채꼴로 선 책장을 커서로 촤라락 넘기다 → 고른 쪽의 그림과 문구를 받는다
 
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TOTAL_PAGES, entryForPage } from '@/lib/book/pages'
 import { BookIllustration } from '@/components/book/BookIllustration'
+import {
+  GrimoireCover,
+  GrimoireSpine,
+  MarbledEndpaper,
+} from '@/components/book/GrimoireCover'
 import { playSfx } from '@/lib/sound/sfx'
 import { BOOK_TEMPLATES, QuestionBubbles } from '@/components/QuestionBubbles'
 
-type Stage = 'ask' | 'choose' | 'opening' | 'open'
+type Stage = 'ask' | 'closed' | 'choose' | 'settle' | 'open'
 
-/** 펼칠 때 넘어가는 낱장 수 (마지막 장의 뒷면이 그림 페이지) */
-const LEAVES = 8
-const COVER_FLIP = 1.0
-const LEAF_START = 0.55
-const LEAF_GAP = 0.13
-const LEAF_FLIP = 0.55
-const OPEN_DONE_MS =
-  (LEAF_START + (LEAVES - 1) * LEAF_GAP + LEAF_FLIP + 0.15) * 1000
-
+/** 화면에 그리는 낱장 수 (실제 쪽수 TOTAL_PAGES 와 별개로 시각용) */
+const LEAVES = 36
+const COVER_FLIP = 1.1
 const PAPER = '#f3e6c4'
-const PAPER_EDGE = '#dcc89a'
+
+/** 경계(split) 왼쪽 책장은 왼쪽으로, 오른쪽 책장은 오른쪽으로 눕고, 경계 근처는 화면 앞쪽으로 선다 */
+function leafAngle(i: number, split: number, stage: Stage, selected: number) {
+  if (stage === 'ask' || stage === 'closed') return 0
+  if (stage === 'settle' || stage === 'open') return i < selected ? -179.4 : -0.6
+  if (i < split) {
+    const t = split <= 0 ? 0 : i / split
+    return -176 + t * 64
+  }
+  const t = (i - split) / Math.max(1, LEAVES - split)
+  return -68 + t * 64
+}
 
 export default function BookOfFatePage() {
   const [stage, setStage] = useState<Stage>('ask')
   const [question, setQuestion] = useState('')
-  const [page, setPage] = useState(1)
-  const [riffling, setRiffling] = useState(false)
+  const [frac, setFrac] = useState(0.5)
+  const [interactive, setInteractive] = useState(false)
+  const [cascade, setCascade] = useState(false)
   const pageW = usePageWidth()
   const pageH = Math.round(pageW * 1.42)
+  const leafW = Math.round(pageW * 0.95)
+  const leafH = Math.round(pageH * 0.94)
+  const leafTop = Math.round((pageH - leafH) / 2)
 
-  // 쓸어 넘기는 동안 페이지 번호가 빠르게 지나간다
+  const lastIdx = useRef(-1)
+  const lastSound = useRef(0)
+  const pressing = useRef(false)
+
+  const page = 1 + Math.round(frac * (TOTAL_PAGES - 1))
+  const split = frac * LEAVES
+  const selectedLeaf = Math.round(split)
+  const entry = entryForPage(page)
+  const coverOpen = stage !== 'ask' && stage !== 'closed'
+
+  const openCover = () => {
+    if (stage !== 'closed') return
+    playSfx('bookOpen', { volume: 0.55 })
+    setFrac(0.5)
+    setCascade(true)
+    setStage('choose')
+  }
+
+  // 표지가 다 열린 뒤에야 책장을 넘길 수 있게 한다
   useEffect(() => {
-    if (!riffling) return
-    let tick = 0
-    const id = setInterval(() => {
-      setPage((p) => ((p + 3 + Math.floor(Math.random() * 15)) % TOTAL_PAGES) + 1)
-      tick += 1
-      if (tick % 4 === 0) playSfx('page', { volume: 0.18 })
-    }, 55)
-    return () => clearInterval(id)
-  }, [riffling])
-
-  const startRiffle = useCallback(() => {
-    if (stage !== 'choose' || riffling) return
-    setPage(1 + Math.floor(Math.random() * TOTAL_PAGES))
-    setRiffling(true)
-  }, [stage, riffling])
-
-  const stopRiffle = useCallback(() => {
-    if (!riffling) return
-    setRiffling(false)
-    playSfx('bookOpen', { volume: 0.5 })
-    setStage('opening')
-  }, [riffling])
-
-  useEffect(() => {
-    if (stage !== 'opening') return
-    const timers = Array.from({ length: LEAVES }).map((_, i) =>
-      setTimeout(
-        () => playSfx('page', { volume: 0.25 }),
-        (LEAF_START + i * LEAF_GAP) * 1000,
-      ),
-    )
-    const done = setTimeout(() => {
-      setStage('open')
-      playSfx('chime', { volume: 0.4 })
-    }, OPEN_DONE_MS)
+    if (stage !== 'choose') return
+    const t1 = setTimeout(() => setInteractive(true), COVER_FLIP * 1000)
+    const t2 = setTimeout(() => setCascade(false), COVER_FLIP * 1000 + 600)
     return () => {
-      timers.forEach(clearTimeout)
-      clearTimeout(done)
+      clearTimeout(t1)
+      clearTimeout(t2)
+      setInteractive(false)
     }
   }, [stage])
 
-  // 손을 책 밖에서 떼도 멈추도록 창 전체에서 듣는다
   useEffect(() => {
-    if (!riffling) return
-    const up = () => stopRiffle()
-    window.addEventListener('pointerup', up)
-    return () => window.removeEventListener('pointerup', up)
-  }, [riffling, stopRiffle])
+    if (stage !== 'settle') return
+    const t = setTimeout(() => {
+      setStage('open')
+      playSfx('chime', { volume: 0.4 })
+    }, 900)
+    return () => clearTimeout(t)
+  }, [stage])
 
-  const entry = entryForPage(page)
-  const opened = stage === 'opening' || stage === 'open'
+  const trackPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
+    setFrac(f)
+    // 경계를 지나는 책장마다 넘김 소리. 빠르게 움직이면 촤라락 이어진다
+    const idx = Math.round(f * LEAVES)
+    if (idx !== lastIdx.current) {
+      lastIdx.current = idx
+      const now = performance.now()
+      if (now - lastSound.current > 45) {
+        lastSound.current = now
+        playSfx('page', { volume: 0.16 })
+      }
+    }
+  }
+
+  const choose = () => {
+    if (stage !== 'choose' || !interactive) return
+    playSfx('bookOpen', { volume: 0.5 })
+    setStage('settle')
+  }
 
   const askAgain = () => {
     playSfx('click', { volume: 0.3 })
     setStage('ask')
     setQuestion('')
   }
+
+  const bookRotateX =
+    stage === 'choose' ? 38 : stage === 'closed' ? 8 : 0
 
   return (
     <main className="relative flex min-h-screen flex-col items-center px-4 pb-16 pt-20">
@@ -138,7 +162,7 @@ export default function BookOfFatePage() {
             <button
               onClick={() => {
                 playSfx('select', { volume: 0.4 })
-                setStage('choose')
+                setStage('closed')
               }}
               className="rounded-full border border-gold bg-gold/10 px-10 py-4 font-display tracking-widest text-gold transition hover:scale-105 hover:bg-gold/20"
             >
@@ -156,121 +180,145 @@ export default function BookOfFatePage() {
           className="mt-6 flex w-full flex-col items-center"
         >
           {question.trim() && (
-            <p className="mb-4 max-w-xl text-center text-sm text-lavender">
+            <p className="mb-3 max-w-xl text-center text-sm text-lavender">
               “{question.trim()}”
             </p>
           )}
 
-          <p className="mb-6 h-6 text-center text-sm text-moonlight/70">
+          <p className="mb-10 min-h-6 text-center text-sm text-moonlight/70">
+            {stage === 'closed' && '표지를 눌러 마법서를 열어 보세요'}
             {stage === 'choose' &&
-              (riffling
-                ? '마음이 멈추라고 하는 순간, 손을 떼세요'
-                : '책을 누른 채로 가장자리를 쓸어 넘겨 보세요')}
-            {stage === 'opening' && '책이 펼쳐지고 있습니다…'}
+              '책장 위에서 손을 좌우로 움직여 넘겨 보고, 마음이 멈추는 곳을 누르세요'}
+            {stage === 'settle' && `${page}쪽을 펼칩니다…`}
             {stage === 'open' && `${page}쪽이 당신에게 건네는 말`}
           </p>
 
           {/* 책 */}
-          <div
+          <motion.div
             className="relative select-none"
-            style={{ width: pageW * 2, height: pageH, touchAction: 'none' }}
+            style={{
+              width: pageW * 2,
+              height: pageH,
+              perspective: 1500,
+              perspectiveOrigin: '50% 20%',
+            }}
+            initial={false}
+            animate={{ marginTop: stage === 'choose' ? Math.round(pageH * 0.42) : 0 }}
+            transition={{ duration: COVER_FLIP, ease: 'easeInOut' }}
           >
             <motion.div
               className="absolute inset-0"
-              style={{ perspective: 2200 }}
+              style={{ transformStyle: 'preserve-3d' }}
               initial={false}
-              animate={{ x: opened ? 0 : -pageW / 2 }}
+              animate={{ x: coverOpen ? 0 : -pageW / 2, rotateX: bookRotateX }}
               transition={{ duration: COVER_FLIP, ease: 'easeInOut' }}
             >
-              {/* 오른쪽 내용 페이지 (가장 아래) */}
+              {/* 뒤표지 (오른쪽 바닥) */}
               <div
-                className="absolute top-0 overflow-hidden rounded-r-md"
+                className="absolute top-0 rounded-r-[10px]"
                 style={{
                   left: pageW,
                   width: pageW,
                   height: pageH,
-                  background: `linear-gradient(90deg, #d9c59a 0%, ${PAPER} 8%, ${PAPER} 100%)`,
-                  boxShadow: `2px 2px 0 ${PAPER_EDGE}, 4px 4px 0 #cdb787, 6px 6px 0 #bea877, 10px 14px 30px rgba(0,0,0,0.5)`,
-                  zIndex: 1,
+                  transform: 'translateZ(-7px)',
+                  background:
+                    'linear-gradient(135deg, #4e2416, #2a0f07)',
+                  boxShadow: '0 20px 40px rgba(0,0,0,0.6)',
                 }}
-              >
-                <ContentPage
-                  visible={stage === 'open'}
-                  answer={entry.answer}
-                  note={entry.note}
-                  page={page}
-                  pageW={pageW}
-                />
-              </div>
+              />
 
-              {/* 쓸어 넘길 때 들썩이는 낱장들 */}
-              {stage === 'choose' &&
-                Array.from({ length: 5 }).map((_, i) => (
+              {/* 닫힌 상태에서 보이는 책장 덩어리 두께 */}
+              <motion.div
+                className="absolute rounded-r-md"
+                style={{
+                  left: pageW,
+                  top: leafTop,
+                  width: leafW + 6,
+                  height: leafH + 4,
+                  transform: 'translateZ(-3px)',
+                  background:
+                    'repeating-linear-gradient(90deg, #efe0b8 0 1px, #d2bd8c 1px 2px)',
+                }}
+                animate={{ opacity: coverOpen ? 0 : 1 }}
+              />
+
+              {/* 낱장들 */}
+              {Array.from({ length: LEAVES }).map((_, i) => {
+                const angle = leafAngle(i, split, stage, selectedLeaf)
+                const shade = 0.7 + 0.3 * Math.abs(Math.cos((angle * Math.PI) / 180))
+                return (
                   <motion.div
-                    key={`riffle-${i}`}
-                    className="absolute top-0 rounded-r-md"
+                    key={i}
+                    className="absolute rounded-r-sm"
                     style={{
                       left: pageW,
-                      width: pageW,
-                      height: pageH,
+                      top: leafTop,
+                      width: leafW,
+                      height: leafH,
                       transformOrigin: 'left center',
-                      background: PAPER,
-                      borderRight: `1px solid ${PAPER_EDGE}`,
-                      zIndex: 10 + i,
+                      background: `linear-gradient(90deg, rgba(120,90,40,0.35) 0%, transparent 12%), ${PAPER}`,
+                      filter: `brightness(${shade.toFixed(3)})`,
+                      borderRight: '1px solid #d6c294',
+                      transition: 'filter 0.2s',
                     }}
-                    animate={
-                      riffling
-                        ? { rotateY: [0, -14 - i * 3, 0] }
-                        : { rotateY: 0 }
-                    }
+                    initial={false}
+                    animate={{ rotateY: angle }}
                     transition={
-                      riffling
-                        ? { duration: 0.22, repeat: Infinity, delay: i * 0.04 }
-                        : { duration: 0.2 }
+                      cascade
+                        ? { delay: 0.45 + (LEAVES - i) * 0.018, type: 'spring', stiffness: 140, damping: 20 }
+                        : { type: 'spring', stiffness: 320, damping: 26, mass: 0.6 }
                     }
                   />
-                ))}
+                )
+              })}
 
-              {/* 펼칠 때 넘어가는 낱장들. 마지막 장 뒷면이 그림 페이지 */}
-              {opened &&
-                Array.from({ length: LEAVES }).map((_, i) => {
-                  const last = i === LEAVES - 1
-                  const delay = LEAF_START + i * LEAF_GAP
-                  return (
-                    <motion.div
-                      key={`leaf-${i}`}
-                      className="absolute top-0"
-                      style={{
-                        left: pageW,
-                        width: pageW,
-                        height: pageH,
-                        transformOrigin: 'left center',
-                        transformStyle: 'preserve-3d',
-                      }}
-                      initial={{ rotateY: 0, zIndex: 40 - i }}
-                      animate={{ rotateY: -180, zIndex: 60 + i }}
-                      transition={{
-                        rotateY: { duration: LEAF_FLIP, delay, ease: 'easeInOut' },
-                        zIndex: { duration: 0, delay: delay + LEAF_FLIP / 2 },
-                      }}
-                    >
-                      <Face side="front" className="rounded-r-md">
-                        <BlankPage num={Math.max(1, page - (LEAVES - i) * 2)} align="right" />
-                      </Face>
-                      <Face side="back" className="rounded-l-md">
-                        {last ? (
-                          <div className="flex h-full w-full items-center justify-center p-[6%]">
-                            <BookIllustration symbol={entry.symbol} />
-                          </div>
-                        ) : (
-                          <BlankPage num={Math.max(1, page - (LEAVES - i) * 2 + 1)} align="left" />
-                        )}
-                      </Face>
-                    </motion.div>
-                  )
-                })}
+              {/* 펼친 뒤 보이는 두 쪽: 왼쪽 그림, 오른쪽 문구 */}
+              <motion.div
+                className="pointer-events-none absolute overflow-hidden rounded-l-sm"
+                style={{
+                  left: pageW - leafW,
+                  top: leafTop,
+                  width: leafW,
+                  height: leafH,
+                  transform: 'translateZ(3px)',
+                  background: `linear-gradient(270deg, rgba(120,90,40,0.35) 0%, transparent 12%), ${PAPER}`,
+                }}
+                initial={false}
+                animate={{ opacity: stage === 'open' ? 1 : 0 }}
+                transition={{ duration: 0.7 }}
+              >
+                <div className="flex h-full w-full items-center justify-center p-[6%]">
+                  <BookIllustration symbol={entry.symbol} />
+                </div>
+              </motion.div>
+              <motion.div
+                className="pointer-events-none absolute overflow-hidden rounded-r-sm"
+                style={{
+                  left: pageW,
+                  top: leafTop,
+                  width: leafW,
+                  height: leafH,
+                  transform: 'translateZ(3px)',
+                  background: `linear-gradient(90deg, rgba(120,90,40,0.35) 0%, transparent 12%), ${PAPER}`,
+                }}
+                initial={false}
+                animate={{ opacity: stage === 'open' ? 1 : 0 }}
+                transition={{ duration: 0.7, delay: 0.3 }}
+              >
+                <ContentPage answer={entry.answer} note={entry.note} page={page} pageW={leafW} />
+              </motion.div>
 
-              {/* 표지 */}
+              {/* 책등 (닫힌 상태에서만) */}
+              <motion.div
+                className="absolute top-0"
+                style={{ left: pageW - 18, width: 22, height: pageH, transform: 'translateZ(4px)' }}
+                animate={{ opacity: coverOpen ? 0 : 1 }}
+                transition={{ duration: 0.3 }}
+              >
+                <GrimoireSpine />
+              </motion.div>
+
+              {/* 앞표지 */}
               <motion.div
                 className="absolute top-0 cursor-pointer"
                 style={{
@@ -281,73 +329,52 @@ export default function BookOfFatePage() {
                   transformStyle: 'preserve-3d',
                 }}
                 initial={false}
-                animate={
-                  opened
-                    ? { rotateY: -180, zIndex: 50 }
-                    : riffling
-                      ? { rotateY: -24, zIndex: 100 }
-                      : { rotateY: 0, zIndex: 100 }
-                }
-                transition={
-                  opened
-                    ? {
-                        rotateY: { duration: COVER_FLIP, ease: 'easeInOut' },
-                        zIndex: { duration: 0, delay: COVER_FLIP / 2 },
-                      }
-                    : { duration: 0.25 }
-                }
-                onPointerDown={(e) => {
-                  e.preventDefault()
-                  startRiffle()
-                }}
+                animate={{ rotateY: coverOpen ? -180 : 0, z: coverOpen ? -6 : 7 }}
+                transition={{ duration: COVER_FLIP, ease: 'easeInOut' }}
+                onClick={openCover}
               >
-                <Face side="front" className="rounded-r-lg">
-                  <Cover hint={stage === 'choose' && !riffling} />
+                <Face side="front">
+                  <GrimoireCover hint={stage === 'closed' ? '눌러서 열기' : undefined} />
                 </Face>
-                <Face side="back" className="rounded-l-lg">
-                  <div
-                    className="h-full w-full"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 30% 30%, #4a2f7a 0%, #2d1b69 45%, #1a1040 100%)',
-                    }}
-                  />
+                <Face side="back">
+                  <MarbledEndpaper />
                 </Face>
               </motion.div>
             </motion.div>
 
-            {/* 쓸어 넘기는 중 페이지 번호 */}
-            <AnimatePresence>
-              {riffling && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="pointer-events-none absolute -top-2 left-1/2 z-[200] -translate-x-1/2 -translate-y-full rounded-full border border-gold/60 bg-navy/80 px-4 py-1 font-display text-lg tabular-nums text-gold"
+            {/* 책장 넘김 입력 영역 (3D 위에 겹친 투명 판) */}
+            {stage === 'choose' && interactive && (
+              <div
+                className="absolute -inset-x-4 -top-24 bottom-0 z-50 cursor-grab active:cursor-grabbing"
+                style={{ touchAction: 'none' }}
+                onPointerMove={trackPointer}
+                onPointerDown={(e) => {
+                  pressing.current = true
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  trackPointer(e)
+                }}
+                onPointerUp={() => {
+                  if (!pressing.current) return
+                  pressing.current = false
+                  choose()
+                }}
+              >
+                <div
+                  className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-full border border-gold/60 bg-navy/85 px-3 py-1 font-display text-base tabular-nums text-gold"
+                  style={{ left: `${frac * 100}%` }}
                 >
                   p. {page}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+                </div>
+              </div>
+            )}
+          </motion.div>
 
-          {/* 터치·키보드용 대체 조작 */}
-          {stage === 'choose' && (
+          {stage === 'closed' && (
             <button
-              onPointerDown={(e) => {
-                e.preventDefault()
-                startRiffle()
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  if (riffling) stopRiffle()
-                  else startRiffle()
-                }
-              }}
-              className="mt-10 rounded-full border border-gold/60 bg-gold/10 px-8 py-3 font-display text-sm tracking-widest text-gold transition hover:bg-gold/20"
+              onClick={openCover}
+              className="mt-12 rounded-full border border-gold/60 bg-gold/10 px-8 py-3 font-display text-sm tracking-widest text-gold transition hover:bg-gold/20"
             >
-              {riffling ? '손을 떼면 그 페이지가 펼쳐집니다' : '누르고 있는 동안 책장 넘기기'}
+              표지 열기
             </button>
           )}
 
@@ -400,22 +427,18 @@ function usePageWidth() {
 
 function Face({
   side,
-  className,
   children,
 }: {
   side: 'front' | 'back'
-  className?: string
   children: React.ReactNode
 }) {
   return (
     <div
-      className={`absolute inset-0 overflow-hidden ${className ?? ''}`}
+      className="absolute inset-0"
       style={{
         backfaceVisibility: 'hidden',
         WebkitBackfaceVisibility: 'hidden',
         transform: side === 'back' ? 'rotateY(180deg)' : undefined,
-        background: PAPER,
-        boxShadow: 'inset 0 0 30px rgba(120, 90, 40, 0.25)',
       }}
     >
       {children}
@@ -423,81 +446,15 @@ function Face({
   )
 }
 
-function BlankPage({ num, align }: { num: number; align: 'left' | 'right' }) {
-  return (
-    <div className="flex h-full w-full flex-col justify-between p-[10%]">
-      <div className="space-y-2 opacity-25">
-        {Array.from({ length: 9 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-[3px] rounded bg-[#6b4a1f]"
-            style={{ width: `${70 + ((i * 37 + num) % 30)}%` }}
-          />
-        ))}
-      </div>
-      <p
-        className="text-[10px] text-[#6b4a1f]/70"
-        style={{ textAlign: align }}
-      >
-        {num}
-      </p>
-    </div>
-  )
-}
-
-function Cover({ hint }: { hint: boolean }) {
-  return (
-    <div
-      className="relative flex h-full w-full flex-col items-center justify-center"
-      style={{
-        background:
-          'radial-gradient(circle at 40% 35%, #4a2f7a 0%, #2d1b69 50%, #160d38 100%)',
-        boxShadow:
-          'inset 6px 0 10px rgba(0,0,0,0.5), inset 0 0 0 6px #1a1040, 10px 14px 30px rgba(0,0,0,0.6)',
-      }}
-    >
-      <div className="absolute inset-[7%] rounded border border-gold/70" />
-      <div className="absolute inset-[9%] rounded border border-gold/30" />
-      <svg viewBox="0 0 100 100" className="w-[42%] text-gold" aria-hidden>
-        <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" strokeWidth="1" />
-        <circle cx="50" cy="50" r="33" fill="none" stroke="currentColor" strokeWidth="0.5" strokeDasharray="2 2" />
-        <path d="M60 28 A24 24 0 1 0 60 72 A18 18 0 1 1 60 28 Z" fill="currentColor" />
-        <path d="M68 44 l2 5 5 1 -5 2 -2 5 -2 -5 -5 -2 5 -1 Z" fill="currentColor" />
-      </svg>
-      <p className="mt-[8%] font-display text-[clamp(14px,4.5vw,26px)] tracking-[0.2em] text-gold text-glow-gold">
-        운명의 책
-      </p>
-      <p className="mt-1 font-script text-[clamp(14px,4vw,24px)] text-lavender">
-        Liber Fati
-      </p>
-      {hint && (
-        <motion.span
-          className="absolute bottom-[12%] text-[10px] tracking-widest text-gold/80"
-          animate={{ opacity: [0.3, 1, 0.3] }}
-          transition={{ duration: 2, repeat: Infinity }}
-        >
-          눌러서 넘기기
-        </motion.span>
-      )}
-    </div>
-  )
-}
-
 function ContentPage(props: {
-  visible: boolean
   answer: string
   note: string
   page: number
   pageW: number
 }) {
-  const { visible, answer, note, page, pageW } = props
+  const { answer, note, page, pageW } = props
   return (
-    <motion.div
-      className="flex h-full w-full flex-col items-center justify-center px-[12%] text-center"
-      initial={false}
-      animate={{ opacity: visible ? 1 : 0 }}
-      transition={{ duration: 0.8 }}
-    >
+    <div className="relative flex h-full w-full flex-col items-center justify-center px-[12%] text-center">
       <span className="text-[#b8892b]" style={{ fontSize: pageW * 0.06 }}>
         ✦
       </span>
@@ -520,6 +477,6 @@ function ContentPage(props: {
       >
         — {page} —
       </p>
-    </motion.div>
+    </div>
   )
 }
