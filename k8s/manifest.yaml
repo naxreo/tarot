@@ -28,7 +28,7 @@ metadata:
 data:
   banners.json: |
     {
-      "enabled": true,
+      "enabled": false,
       "banners": {
         "vulture":      { "enabled": true, "url": "https://vulture.onkakao.net" },
         "laya-builder": { "enabled": true, "url": "https://laya-builder.onkakao.net" },
