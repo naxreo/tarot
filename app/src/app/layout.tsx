@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Cinzel, Italianno } from 'next/font/google'
 import { StarryBackground } from '@/components/StarryBackground'
 import { BgmToggle } from '@/components/BgmToggle'
+import { SiteBanners } from '@/components/SiteBanners'
 import './globals.css'
 
 const cinzel = Cinzel({
@@ -35,6 +36,7 @@ export default function RootLayout({
         <StarryBackground density={100} />
         <BgmToggle />
         {children}
+        <SiteBanners />
       </body>
     </html>
   )

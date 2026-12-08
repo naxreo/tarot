@@ -1,5 +1,5 @@
 # 타로 Next.js 앱을 DKOS infra-ocell-dev-v2 에 kingress 로 노출하는 매니페스트
-# Namespace + Deployment + Service + Ingress 한 파일.
+# Namespace + ConfigMap(하단 배너) + Deployment + Service + Ingress 한 파일.
 #
 # 적용. kubectl apply -f manifest.yaml
 # 이미지. nexus.onkakao.net/kakao-plat-docker-hosted/tarot:latest (linux/amd64)
@@ -10,6 +10,34 @@ metadata:
   name: tarot
   labels:
     app.kubernetes.io/part-of: tarot
+---
+# 사이트 하단 사내 서비스 배너 설정. 파드에 파일로 마운트되어 /api/banners 가 요청마다 읽는다.
+# 수정 후 kubectl apply 만 하면 재시작 없이 1분 안팎에 반영된다.
+#   enabled            전체 배너 on/off
+#   banners.<id>.enabled  배너별 on/off
+#   banners.<id>.url      링크 (비우면 클릭 안 되는 배너로 표시)
+#   banners.<id>.title / tagline  문구 덮어쓰기 (선택)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tarot-banners
+  namespace: tarot
+  labels:
+    app.kubernetes.io/name: tarot
+    app.kubernetes.io/instance: tarot
+data:
+  banners.json: |
+    {
+      "enabled": true,
+      "banners": {
+        "vulture":      { "enabled": true, "url": "https://vulture.onkakao.net" },
+        "laya-builder": { "enabled": true, "url": "https://laya-builder.onkakao.net" },
+        "assa":         { "enabled": true, "url": "" },
+        "glamping":     { "enabled": true, "url": "https://glamping.onkakao.net" },
+        "infra-gpu":    { "enabled": true, "url": "" },
+        "kosb":         { "enabled": true, "url": "" }
+      }
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -83,6 +111,12 @@ spec:
             # KAP_KEYSTORE_AUTH_KEY 는 코드 기본값(ffwogqGXCylOstbb)을 사용한다.
             # 다른 키로 바꿀 경우에만 아래 주석 해제.
             # - { name: KAP_KEYSTORE_AUTH_KEY, value: "..." }
+            - { name: BANNERS_CONFIG_PATH, value: /app/config/banners.json }
+          # subPath 를 쓰지 않아야 ConfigMap 수정이 파드에 자동 반영된다
+          volumeMounts:
+            - name: banners
+              mountPath: /app/config
+              readOnly: true
           readinessProbe:
             httpGet: { path: /, port: http }
             initialDelaySeconds: 5
@@ -104,6 +138,10 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: [ALL]
+      volumes:
+        - name: banners
+          configMap:
+            name: tarot-banners
 ---
 apiVersion: v1
 kind: Service
