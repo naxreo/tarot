@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { TOTAL_PAGES, entryForPage } from '@/lib/book/pages'
 import { BookIllustration } from '@/components/book/BookIllustration'
 import { playSfx } from '@/lib/sound/sfx'
+import { BOOK_TEMPLATES, QuestionBubbles } from '@/components/QuestionBubbles'
 
 type Stage = 'ask' | 'choose' | 'opening' | 'open'
 
@@ -113,7 +114,7 @@ export default function BookOfFatePage() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="mt-10 flex w-full max-w-xl flex-col items-center gap-6 text-center"
+            className="mt-10 flex w-full max-w-2xl flex-col items-center gap-6 text-center"
           >
             <p className="leading-relaxed text-moonlight/80">
               눈을 감고 궁금한 일을 하나 떠올려 보세요.
@@ -122,6 +123,11 @@ export default function BookOfFatePage() {
                 ‘해도 될까?’, ‘기다려야 할까?’처럼 짧은 질문일수록 좋습니다.
               </span>
             </p>
+            <QuestionBubbles
+              templates={BOOK_TEMPLATES}
+              value={question}
+              onPick={setQuestion}
+            />
             <input
               value={question}
               maxLength={80}

@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useState } from 'react'
 import {
-  QUESTION_EXAMPLES,
   QUESTION_MAX_LENGTH,
   TODAY_CATEGORY,
   customCategory,
@@ -14,6 +13,7 @@ import {
 import { SPREADS } from '@/lib/tarot/spreads'
 import { useReading } from '@/store/reading'
 import { playSfx } from '@/lib/sound/sfx'
+import { QuestionBubbles, TAROT_TEMPLATES } from '@/components/QuestionBubbles'
 import type { Category } from '@/lib/tarot/types'
 
 type Step = 'spread' | 'topic'
@@ -171,6 +171,14 @@ export default function ReadingEntryPage() {
                 }}
                 className="mt-10 flex flex-col gap-4"
               >
+                <p className="text-center text-sm text-moonlight/60">
+                  많이 묻는 고민을 눌러 바로 채우거나, 직접 적어 보세요.
+                </p>
+                <QuestionBubbles
+                  templates={TAROT_TEMPLATES}
+                  value={question}
+                  onPick={setQuestion}
+                />
                 <textarea
                   autoFocus
                   value={question}
@@ -185,18 +193,6 @@ export default function ReadingEntryPage() {
                   <span>
                     {question.length}/{QUESTION_MAX_LENGTH}
                   </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {QUESTION_EXAMPLES.map((ex) => (
-                    <button
-                      key={ex}
-                      type="button"
-                      onClick={() => setQuestion(ex)}
-                      className="rounded-full border border-lavender/30 px-3 py-1 text-xs text-lavender transition hover:border-lavender hover:text-moonlight"
-                    >
-                      {ex}
-                    </button>
-                  ))}
                 </div>
                 <div className="mt-4 flex justify-center gap-3">
                   <button
