@@ -9,9 +9,16 @@ import Link from 'next/link'
 import { useReading } from '@/store/reading'
 import { Card } from '@/components/Card'
 import { playSfx } from '@/lib/sound/sfx'
+import { guessPeriodLabels, resolvePositions } from '@/lib/tarot/spreads'
 
 interface InterpretResponse {
-  perCard: { headline: string; interpretation: string; advice: string }[]
+  periodLabels?: string[]
+  perCard: {
+    headline: string
+    interpretation: string
+    advice: string
+    points?: string[]
+  }[]
   overall: { title: string; message: string; guidance: string }
 }
 
@@ -42,11 +49,14 @@ export default function ResultPage() {
   // 해석 요청 페이로드는 카드/스프레드/카테고리가 정해진 뒤에만 안정적이다
   const payload = useMemo(() => {
     if (!spread || draws.length === 0) return null
+    const positions = resolvePositions(spread, category)
     return {
       category: category
-        ? { label: category.label, prompt: category.prompt }
+        ? { id: category.id, label: category.label, prompt: category.prompt }
         : null,
+      periodLabels: guessPeriodLabels(category),
       spread: {
+        id: spread.id,
         name: spread.name,
         description: spread.description,
         cardCount: spread.cardCount,
@@ -57,8 +67,9 @@ export default function ResultPage() {
         arcana: d.card.arcana,
         suit: d.card.suit,
         isReversed: d.isReversed,
-        positionName: spread.positions[idx]?.name,
-        positionDescription: spread.positions[idx]?.description,
+        positionName: positions[idx]?.name,
+        positionDescription: positions[idx]?.description,
+        positionKind: positions[idx]?.kind,
         baseKeywords: d.isReversed
           ? d.card.keywords.reversed
           : d.card.keywords.upright,
@@ -121,6 +132,13 @@ export default function ResultPage() {
 
   // 해석 응답이 준비되어야 총평 노출 및 카드 순차 등장 시작
   const ready = interpret.status !== 'loading'
+
+  // 시기 라벨은 질문에서 추정한 값 → LLM 응답 값 순서로 정해진다
+  const positions = resolvePositions(
+    spread,
+    category,
+    interpret.status === 'ok' ? interpret.data.periodLabels : null,
+  )
 
   return (
     <main className="relative mx-auto flex min-h-screen max-w-4xl flex-col items-center px-6 py-20">
@@ -207,7 +225,7 @@ export default function ResultPage() {
             <p className="mt-4 leading-relaxed text-moonlight/90">
               {spread.cardCount === 1
                 ? '한 장의 카드는, 지금 이 순간 당신이 들어야 할 가장 진실한 한 마디를 건냩니다. 이 카드의 메시지를 오늘 하루의 나침반으로 삼아 보세요.'
-                : `${spread.cardCount}장의 카드가 ${spread.positions
+                : `${spread.cardCount}장의 카드가 ${positions
                     .map((p) => p.name)
                     .join(' → ')}의 흐름으로 당신에게 이야기를 들려주었습니다.`}
             </p>
@@ -241,7 +259,7 @@ export default function ResultPage() {
         }}
       >
         {draws.map((draw, idx) => {
-          const position = spread.positions[idx]
+          const position = positions[idx]
           const baseMeaning = draw.isReversed
             ? draw.card.meaning.reversed
             : draw.card.meaning.upright
@@ -283,7 +301,15 @@ export default function ResultPage() {
               <div className="flex-1">
                 {position && (
                   <div className="mb-4 flex items-baseline gap-2">
-                    <span className="rounded-full border border-gold/40 px-3 py-1 font-display text-xs tracking-widest text-gold">
+                    <span
+                      className={
+                        position.kind === 'lucky'
+                          ? 'rounded-full border border-teal/70 bg-teal/15 px-3 py-1 font-display text-xs tracking-widest text-teal'
+                          : position.kind === 'unlucky'
+                            ? 'rounded-full border border-cosmic/60 bg-cosmic/10 px-3 py-1 font-display text-xs tracking-widest text-cosmic'
+                            : 'rounded-full border border-gold/40 px-3 py-1 font-display text-xs tracking-widest text-gold'
+                      }
+                    >
                       {position.name}
                     </span>
                     <span className="text-xs text-moonlight/50">
@@ -314,6 +340,23 @@ export default function ResultPage() {
                     <p className="mt-3 rounded-lg border border-gold/20 bg-gold/5 px-3 py-2 text-sm text-gold/90">
                       ✦ {kap.advice}
                     </p>
+                    {kap.points && kap.points.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {kap.points.map((pt) => (
+                          <span
+                            key={pt}
+                            className={
+                              position?.kind === 'unlucky'
+                                ? 'rounded-md border border-cosmic/40 px-2 py-0.5 text-xs text-cosmic'
+                                : 'rounded-md border border-teal/50 px-2 py-0.5 text-xs text-teal'
+                            }
+                          >
+                            {position?.kind === 'unlucky' ? '⚠ ' : '★ '}
+                            {pt}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </>
                 ) : interpret.status === 'loading' ? (
                   <SkeletonLines />

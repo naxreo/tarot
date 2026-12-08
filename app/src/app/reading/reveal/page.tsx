@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useReading } from '@/store/reading'
 import { Card } from '@/components/Card'
 import { playSfx } from '@/lib/sound/sfx'
+import { resolvePositions } from '@/lib/tarot/spreads'
 
 const PER_CARD_DELAY = 1400
 
@@ -13,6 +14,7 @@ export default function RevealPage() {
   const router = useRouter()
   const draws = useReading((s) => s.draws)
   const spread = useReading((s) => s.spread)
+  const category = useReading((s) => s.category)
   const [flippedCount, setFlippedCount] = useState(0)
 
   useEffect(() => {
@@ -36,6 +38,7 @@ export default function RevealPage() {
   if (draws.length === 0 || !spread) return null
 
   const allFlipped = flippedCount >= draws.length
+  const positions = resolvePositions(spread, category)
 
   const handleViewDetails = () => {
     playSfx('click')
@@ -56,7 +59,7 @@ export default function RevealPage() {
       <div className="mt-16 flex flex-wrap justify-center gap-6 sm:gap-10">
         {draws.map((draw, idx) => {
           const isFlipped = idx < flippedCount
-          const position = spread.positions[idx]
+          const position = positions[idx]
           return (
             <motion.div
               key={`${draw.card.id}-${idx}`}
