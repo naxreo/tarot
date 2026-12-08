@@ -40,9 +40,9 @@ export default function LandingPage() {
         transition={{ delay: 1.6, duration: 1.2 }}
         className="mt-6 max-w-xl text-center text-base leading-relaxed text-moonlight/80 md:text-lg"
       >
-        78장의 카드 중 마음이 닿는 것을 골라 보세요.
+        78장의 카드 중 마음이 닿는 것을 골라 보거나,
         <br />
-        오늘의 당신에게 필요한 한 마디가 기다리고 있습니다.
+        운명의 책을 펼쳐 오늘의 한 페이지를 받아 보세요.
       </motion.p>
 
       {/* CTA */}
@@ -50,7 +50,7 @@ export default function LandingPage() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 2.2, duration: 1 }}
-        className="mt-12"
+        className="mt-12 flex flex-col items-center gap-4 sm:flex-row"
       >
         <Link
           href="/reading"
@@ -73,6 +73,27 @@ export default function LandingPage() {
             <polyline points="12 5 19 12 12 19" />
           </svg>
           <span className="absolute inset-0 -z-0 animate-glow rounded-full" />
+        </Link>
+        <Link
+          href="/book"
+          onClick={() => playSfx('click')}
+          className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-lavender/70 bg-mystic/30 px-10 py-4 font-display text-lg tracking-widest text-lavender backdrop-blur-sm transition hover:scale-105 hover:border-lavender hover:bg-mystic/50 hover:text-moonlight"
+        >
+          <svg
+            className="relative z-10"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z" />
+            <path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z" />
+          </svg>
+          <span className="relative z-10">운명의 책</span>
         </Link>
       </motion.div>
 

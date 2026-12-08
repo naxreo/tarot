@@ -11,6 +11,8 @@ type SfxKey =
   | 'reveal'
   | 'chime'
   | 'click'
+  | 'page'
+  | 'bookOpen'
 
 const SFX_PATHS: Record<SfxKey, string> = {
   enter: '/sounds/sfx/chimes/bell-strike.ogg',
@@ -21,6 +23,8 @@ const SFX_PATHS: Record<SfxKey, string> = {
   reveal: '/sounds/sfx/magic-rpg/spell_01.ogg',
   chime: '/sounds/sfx/magic-rpg/item_gem_02.ogg',
   click: '/sounds/sfx/magic-rpg/item_coins_01.ogg',
+  page: '/sounds/sfx/magic-rpg/book_02.ogg',
+  bookOpen: '/sounds/sfx/magic-rpg/book_01.ogg',
 }
 
 const cache = new Map<SfxKey, Howl>()
